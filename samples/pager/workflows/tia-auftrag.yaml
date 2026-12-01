@@ -1,0 +1,134 @@
+# Beispiel-Workflow für PAGER: ein Auftrag an den KI-Agenten im geöffneten TIA-Portal-Projekt.
+# Voraussetzung: PAGER im Modus „KI-Agent über ACP“ mit dem MCP-Server „vscode-tiaportal-mcp“,
+# gestartet mit --export-root (siehe README des TIA-mcp-Repositorys, Abschnitt „Einsatz in PAGER“).
+# Import: PAGER → Einstellungen → Workflows → „Importieren …“.
+id: tia-auftrag
+name: TIA Portal – Auftrag
+description: >-
+  Der KI-Agent arbeitet im Projekt, das gerade in TIA Portal geöffnet ist: lesen, erklären, exportieren
+  oder ändern. Export und Import laufen über den Exportordner, den du hier angibst.
+category: Automatisierung
+order: 10
+icon: 🏭
+color: '#00646E'
+background: '#E5F3F4'
+version: '1.0'
+output_name: tia-protokoll.md
+result_mode: text
+final_request: true
+steps:
+- id: grunddaten
+  title: Projekt und Exportordner
+  description: >-
+    Öffne das Projekt vorher in TIA Portal V20. Der Agent arbeitet immer mit dem Projekt, das dort gerade
+    geöffnet ist, und speichert es nie selbst.
+  questions:
+  - id: exportordner
+    label: Exportordner
+    type: text
+    required: true
+    placeholder: Anlage1
+    help: >-
+      Ordner für Export und Import dieses Projekts, relativ zum Export-Root des TIA-Servers (Argument
+      --export-root) oder als absoluter Pfad darunter. Für dasselbe TIA-Projekt immer denselben Ordner
+      verwenden: Dort liegt die git-Historie, mit der TiaPush die Änderungen erkennt. Ein neuer Ordner wird
+      angelegt.
+  - id: plc
+    label: PLC-Software (nur bei mehreren PLCs)
+    type: text
+    placeholder: PLC_1
+    help: >-
+      Leer lassen, wenn der Server mit --software-path gestartet ist oder das Projekt nur eine PLC hat.
+- id: auftrag
+  title: Auftrag
+  questions:
+  - id: aktion
+    label: Was soll der Agent tun?
+    type: choice
+    required: true
+    default: lesen
+    options:
+    - value: lesen
+      label: Nur lesen und erklären
+      description: nichts im Projekt ändern
+    - value: pull
+      label: Programm in den Exportordner holen (TiaPull)
+      description: schreibt Dateien in den Exportordner, ändert das Projekt nicht
+    - value: aendern
+      label: Programm ändern
+      description: Bausteine, Variablen oder Typen anlegen oder ändern und übersetzen
+  - id: beschreibung
+    label: Beschreibung des Auftrags
+    type: textarea
+    required: true
+    placeholder: z. B. Erkläre FB_Saege und zeig mir, wo DB_Saege verwendet wird.
+  - id: weg
+    label: Wie soll der Agent ändern?
+    type: choice
+    default: werkzeuge
+    show_if: {question: aktion, equals: aendern}
+    options:
+    - value: werkzeuge
+      label: Direkt über die Werkzeuge
+      description: WriteBlockSource, CreateTag … – für einzelne Bausteine
+    - value: dateien
+      label: Über Dateien im Exportordner
+      description: TiaPull, Dateien bearbeiten, TiaPushPreview, TiaPush – für viele Bausteine
+- id: tia
+  title: Arbeit im TIA-Projekt
+  description: >-
+    Der Agent verbindet sich mit TIA Portal. Erscheint in TIA der Dialog „Openness Zugriff“ (oft hinter dem
+    TIA-Fenster), bestätige ihn mit „Ja“ und schreib dem Agenten dann „bestätigt“. Du kannst jederzeit
+    nachsteuern (Strg+Enter sendet).
+  kind: agent
+  agent:
+    prompt: |
+      Arbeite mit Siemens TIA Portal über den MCP-Server „vscode-tiaportal-mcp“. Wenn der Skill „tia-portal“
+      verfügbar ist, lies ihn zuerst und halte dich daran.
+
+      1. Rufe `TiaConnect` ohne `projectpath` auf, mit `exportFolder` = `{{ answers.exportordner }}`.
+         Scheitert die Verbindung mit „Openness access“, bitte mich, den Dialog „Openness Zugriff“ in TIA Portal
+         zu bestätigen, warte auf meine Antwort und rufe `TiaConnect` dann erneut mit denselben Argumenten auf.
+      {% if answers.plc %}
+      2. Arbeite mit der PLC-Software `{{ answers.plc }}` (Argument `softwarePath`, falls das Werkzeug es anbietet).
+      {% else %}
+      2. Benutze die PLC-Software, die `TiaConnect` in `softwarePaths` meldet. Sind es mehrere, frag mich.
+      {% endif %}
+      3. Rufe niemals `SaveProject` oder `SaveAsProject` auf. Ich speichere selbst in TIA Portal.
+      4. Zeige jedes `Report`-Feld vollständig als Markdown-Tabellen, bevor du kommentierst.
+
+      Art des Auftrags: {{ anzeige.aktion }}
+      {% if answers.aktion == "lesen" %}
+      Ändere nichts im Projekt und schreibe keine Dateien.
+      {% elif answers.aktion == "pull" %}
+      Hole das Programm mit `TiaPull` in den Exportordner und checke den Stand dort mit git ein
+      (`git add -A`, `git commit -m "TiaPull"`). Ändere nichts im Projekt.
+      {% elif answers.weg == "dateien" %}
+      Ändere über Dateien im Exportordner: `TiaPull` (falls der Ordner noch leer ist oder nicht aktuell), Stand mit
+      git einchecken, Dateien bearbeiten, `TiaPushPreview` zeigen, dann `TiaPush`, danach wieder einchecken.
+      Übersetze zum Schluss mit `CompilePlcSoftware`.
+      {% else %}
+      Ändere direkt über die Werkzeuge (`WriteBlockSource`, `CreateTag` …). Übersetze zum Schluss mit
+      `CompilePlcSoftware`.
+      {% endif %}
+
+      Auftrag:
+      {{ answers.beschreibung }}
+
+      Wenn du fertig bist, fasse kurz zusammen, was du getan hast, und warte auf weitere Anweisungen.
+    placeholder: Nachricht an den Agenten … (Strg+Enter sendet)
+    auto_start: true
+    require_reply: true
+prompt: |
+  Erstelle ein Protokoll in Markdown über die Arbeit im TIA-Portal-Projekt in diesem Gespräch, Stand {{ heute }}.
+  Benutze dafür keine Werkzeuge.
+
+  Gliederung:
+  1. Auftrag: {{ anzeige.aktion }} – {{ answers.beschreibung }}
+  2. Verbindung: Projekt, PLC-Software, Exportordner (wie von TiaConnect gemeldet)
+  3. Durchgeführte Schritte mit den benutzten Werkzeugen
+  4. Geänderte, angelegte oder gelöschte Objekte (Bausteine, Variablen, Typen) als Tabelle – oder „keine“
+  5. Ergebnis des letzten Übersetzens (Fehler und Warnungen) – oder „nicht übersetzt“
+  6. Offene Punkte
+  7. Falls etwas im Projekt geändert wurde: Hinweis, dass das Projekt in TIA Portal noch nicht gespeichert ist
+     und der Nutzer es dort selbst speichern muss.
