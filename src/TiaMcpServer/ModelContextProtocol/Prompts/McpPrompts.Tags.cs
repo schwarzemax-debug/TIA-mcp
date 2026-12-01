@@ -394,20 +394,20 @@ Use the DeleteWatchTableGroup tool with these parameters:
         }
 
         [McpServerPrompt(Name = "ImportWatchTable"), Description("Import a PLC watch table from an XML file")]
-        public static string ImportWatchTable(string softwarePath, string groupPath, string importPath, string overwrite = "true")
+        public static string ImportWatchTable(string softwarePath, string groupPath, string xmlFile, string overwrite = "true")
         {
             return $@"Import a PLC watch table from an XML file on the file system of the machine running this server (requires the server started with '--allow-write').
 
 Common parameter values:
 - softwarePath: defines the path in the project structure to the PLC software
 - groupPath: root-relative watch table group that receives the table; empty uses the root
-- importPath: full path of the XML file to import
+- xmlFile: full path of the XML file to import
 - overwrite: replace an existing watch table of the same name (default true)
 
 Use the ImportWatchTable tool with these parameters:
 - softwarePath: {softwarePath}
 - groupPath: {groupPath}
-- importPath: {importPath}
+- xmlFile: {xmlFile}
 - overwrite: {NormalizeBool(overwrite)}";
         }
 

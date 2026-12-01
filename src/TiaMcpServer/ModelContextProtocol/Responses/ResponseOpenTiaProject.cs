@@ -17,5 +17,17 @@ namespace TiaMcpServer.ModelContextProtocol
 
         /// <summary>The TIA Portal instance the project was opened in; pass it on as 'portalId'.</summary>
         public int? PortalId { get; set; }
+
+        /// <summary>
+        /// Only with '--export-root': the export and import folder of this session, null while the
+        /// agent has not chosen one ('exportFolder').
+        /// </summary>
+        public string? ExportPath { get; set; }
+
+        /// <summary>Only with '--export-root': the folder below which 'exportFolder' may lie.</summary>
+        public string? ExportRoot { get; set; }
+
+        /// <summary>What choosing the export folder did: folder, tia.json and git repository created, or why git is missing.</summary>
+        public List<string>? ExportFolderNotes { get; set; }
     }
 }

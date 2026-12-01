@@ -26,6 +26,7 @@ A MCP server which connects to Siemens TIA Portal.
 | `--project-path <file>`   | Preset for the `path` argument of `OpenProject` / `OpenTiaProject`. See below.            |
 | `--software-path <path>`  | Preset for the `softwarePath` tool argument, e.g. `PLC_1`. See below.                     |
 | `--export-path <path>`    | Preset for the `exportPath` tool argument. See below.                                     |
+| `--export-root <path>`    | The agent chooses the export folder per session below this folder (`TiaConnect` `exportFolder`). See below. |
 | `--logging <1\|2\|3>`     | `1` stderr, `2` debug output, `3` Windows event log. Omit for no logging.                 |
 | `--doctor`                | Print the environment report and exit without starting the MCP server.                    |
 | `--keep-structure`        | Flag: preset for the `keepStructure` argument of `TiaInit` (written to `tia.json`).       |
@@ -51,7 +52,7 @@ of the MCP server entry in your client's JSON configuration and the model no lon
   | `--project-path`      | `path`             | `OpenProject`, `OpenTiaProject`, `TiaConnect`, `TiaInit`                     |
   | `--software-path`     | `softwarePath`     | every tool and prompt with a PLC software path                               |
   | `--export-path`       | `exportPath`       | every export / pull tool, `GetExportFormats`, `TiaPush*`, `TiaInit`          |
-  | `--export-path`       | `importPath`       | `OverwritePlcProgram`, `ImportHardware`, `PreviewImport`, `ImportWatchTable` |
+  | `--export-path`       | `importPath`       | `OverwritePlcProgram`, `ImportHardware`, `PreviewImport`                     |
   | `--keep-structure`    | `keepStructure`    | `TiaInit`                                                                    |
   | `--with-dependencies` | `withDependencies` | `GetSourceBlock`, `GetSourceType`                                            |
 
@@ -61,8 +62,9 @@ of the MCP server entry in your client's JSON configuration and the model no lon
   call that still sends it is overwritten with the preset. The model can neither forget nor change what your
   configuration sets, so it cannot write into another folder (for example an invented staging folder next to the
   export folder) or open another project. `OpenProject` can only open the `--project-path` project.
-- `importPath` (`OverwritePlcProgram`, `ImportHardware`, `PreviewImport`, `ImportWatchTable`) follows
-  `--export-path`: a push reads the tree a pull wrote.
+- `importPath` (`OverwritePlcProgram`, `ImportHardware`, `PreviewImport`) follows
+  `--export-path`: a push reads the tree a pull wrote. `ImportWatchTable` takes the full path of one XML file as
+  `xmlFile` (until v0.4.2 `importPath`, which the preset replaced with the folder).
 - Without a preset nothing changes: the argument stays required and the model supplies it.
 - `GetState` lists the binding values in `Presets` (and the names in `ForcedPresets`, kept for older clients).
 - A single `--software-path` pins every call to that PLC, so it only fits a project with one PLC. For several PLCs
@@ -76,6 +78,17 @@ of the MCP server entry in your client's JSON configuration and the model no lon
   take the full path of a single file are unaffected.
 - Prompts (slash commands) use the presets too: an argument with a preset is not listed and is filled in. In a slash
   command, type only the arguments that are still listed.
+- **Export folder per session (`--export-root`).** For a client that starts one server per agent session and
+  tells the agent where the session's files belong (e.g. PAGER), start the server with `--export-root <folder>`
+  instead of (or next to) `--export-path`. The agent then passes `exportFolder` to `TiaConnect` (relative to the
+  root or absolute, never outside it; `..` cannot leave it). From then on `exportPath` and `importPath` are bound
+  to that folder exactly like the `--export-path` preset; another `TiaConnect` with another `exportFolder`
+  switches. A new folder is prepared: it is created, `tia.json` is added (formats and `args`, never overwritten)
+  and `git init` runs unless the folder already lies in a git working tree (`TiaPush` needs git; a missing git is
+  reported in `ExportFolderNotes`, not as an error). Before a folder is chosen every export and import tool answers
+  with how to choose one; with `--export-path` next to `--export-root` that folder is used until then.
+  `GetState` shows the root (`ExportRoot`) and the current folder (`Presets`). Without `--export-root`,
+  `TiaConnect` does not offer `exportFolder`.
 - This fixes the arguments you can configure, it is not a sandbox: the `filePath` / `sourcePath` of the single-file
   tools, `newProjectPath` of `SaveAsProject` and the names inside `blockPath` are not restricted.
 

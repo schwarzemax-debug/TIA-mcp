@@ -25,9 +25,10 @@ namespace TiaMcpServer.Git
     {
         // Thin wrapper around the git command line, shared by the partial files of this class.
         //
-        // Callers: Git.Changes.cs and, through it, the ImportPlcProgramChanges tool. Affected
-        // API: none existing - the class is new. External effects: starts 'git' from PATH with
-        // the given working directory; the tool only runs read-only commands (rev-parse, status).
+        // Callers: Git.Changes.cs and, through it, the ImportPlcProgramChanges tool; ExportFolder
+        // (TiaConnect 'exportFolder'). Affected API: none existing - the class is new. External
+        // effects: starts 'git' from PATH with the given working directory; the import tools only
+        // run read-only commands (rev-parse, status), ExportFolder runs 'git init' in a new folder.
         //
         // The command line is used instead of a library so the server gains no dependency; the
         // output formats chosen by the callers ('-z', porcelain) are stable across git versions.

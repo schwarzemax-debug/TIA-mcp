@@ -1,5 +1,30 @@
 ﻿# Changelog – TIA Portal V20 MCP-Server
 
+## 2026-12-01 – v0.4.3 (Exportordner pro Sitzung, `ImportWatchTable` repariert)
+
+Anlass: PAGER (ACP-Client) startet pro Agent-Sitzung einen eigenen Server und soll dem Agenten sagen, wo die Dateien
+dieser Sitzung liegen. Mit `--export-path` steht der Ordner aber fest in der Konfiguration.
+
+- **Neue Option `--export-root <ordner>`:** Der Agent wählt den Export-/Importordner einmal pro Sitzung über das neue
+  Argument **`exportFolder` von `TiaConnect`** (relativ zum Root oder absolut, nie außerhalb; `..` wird vor der
+  Prüfung aufgelöst). Danach sind `exportPath` und `importPath` für alle Tools bindend und unsichtbar wie beim
+  `--export-path`-Preset; ein weiterer `TiaConnect` mit anderem `exportFolder` wechselt den Ordner.
+- Ein neuer Ordner wird vorbereitet: Ordner anlegen, `tia.json` (Formate und `args`, nie überschrieben), `git init`,
+  falls er nicht schon in einem Repository liegt. Fehlt git, steht das in `ExportFolderNotes` (kein Fehler).
+- Vor der Wahl antworten alle Export-/Import-Tools mit „No export folder is set for this session yet. Call
+  'TiaConnect' with 'exportFolder' …“, auch wenn der Agent selbst einen `exportPath` mitschickt. Mit `--export-path`
+  neben `--export-root` gilt dieser Ordner bis zur Wahl.
+- `GetState` zeigt `ExportRoot`, `TiaConnect` antwortet mit `ExportPath`/`ExportRoot`, die Server-Anweisungen erklären
+  das Vorgehen. `--doctor` listet `--export-root`.
+- Ohne `--export-root` ändert sich nichts: `TiaConnect` bietet `exportFolder` nicht an (ein Aufruf damit wird als
+  unbekanntes Argument abgewiesen).
+- **Fehler behoben – `ImportWatchTable`:** Das Argument für die XML-Datei hieß `importPath` und wurde deshalb vom
+  `--export-path`-Preset durch den Ordner ersetzt; das Tool war mit Preset unbenutzbar. Es heißt jetzt **`xmlFile`**
+  (Tool und Prompt).
+- Tests: Unit-Tests 297/297 (8 neu in `Test8ToolDefaults`). Über das MCP-Protokoll mit dem gebauten Server geprüft
+  (Schema, Fehlermeldung ohne Ordner, Abweisen von `..\escape`). Gegen TIA V20 (`Projekt1`): `TiaConnect` mit`r
+  `exportFolder` -> `TiaPull` (5 Bausteine) -> Änderung -> `TiaPushPreview` (1 Datei), Ordnerwechsel, Abweisen von`r
+  `C:\Windows` und des alten `importPath` bei `ImportWatchTable`.
 ## 2026-11-26 – v0.4.2 (verständliche Fehler bei falschen Argumenten)
 
 Das MCP-SDK gibt den Text einer Exception nur weiter, wenn sie eine `McpException` ist. Alles andere wird zu

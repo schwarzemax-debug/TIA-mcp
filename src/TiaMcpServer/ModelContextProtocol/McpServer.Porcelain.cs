@@ -50,12 +50,29 @@ namespace TiaMcpServer.ModelContextProtocol
 
         [McpServerTool(Name = "TiaConnect", Title = "Tia connect", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true),
          Description("Use this when the user says 'tia connect': connect to TIA Portal (attach to the running instance) and work on the project or local session that is open there right now - the first step before any other tool. Call it WITHOUT 'projectpath'; then nothing is opened or closed. It is 'OpenTiaProject' under a shorter name; see there for the result: 'portalId' and the device and PLC software paths, whose PLC software path is the 'softwarePath' of the other tools. Only with 'projectpath' (when the user explicitly names another project) is that project opened and the open one closed")]
-        public static Task<ResponseOpenTiaProject> TiaConnect(
+        public static async Task<ResponseOpenTiaProject> TiaConnect(
             [Description("projectpath: leave empty to use the project currently open in TIA Portal. Only when the user explicitly names another project: full path of the .apXX project or .alsXX session file")] string projectpath = "",
             [Description("portalId: process id of the TIA Portal instance to open it in (see 'GetPortals'). Leave empty when at most one instance is running")] int? portalId = null,
+            [Description("exportFolder: the export and import folder of this session - the folder the user or the task names, below the server's export root (relative to it or absolute; see 'GetState'). Every export and import tool then uses it. Created with tia.json and a git repository when new. Pass it again with another folder to switch; leave empty to keep the current one")] string exportFolder = "",
             CancellationToken cancellationToken = default)
         {
-            return OpenTiaProject(projectpath, portalId, cancellationToken);
+            // Before connecting: a wrong folder is reported at once, and a folder that is set stays
+            // set even when the connection still waits for the 'Openness access' dialog.
+            var notes = string.IsNullOrWhiteSpace(exportFolder) ? null : ExportFolder.Choose(exportFolder);
+
+            var result = await OpenTiaProject(projectpath, portalId, cancellationToken).ConfigureAwait(false);
+
+            if (ToolDefaults.ExportRoot != null)
+            {
+                result.ExportRoot = ToolDefaults.ExportRoot;
+                result.ExportPath = ToolDefaults.CurrentExportPath;
+                result.ExportFolderNotes = notes;
+                result.Message += result.ExportPath == null
+                    ? $" No export folder is set yet: before exporting or importing, call 'TiaConnect' again with 'exportFolder' - the folder the user or the task names, below '{ToolDefaults.ExportRoot}'; if none is named, ask the user."
+                    : $" Export and import folder of this session: '{result.ExportPath}'.";
+            }
+
+            return result;
         }
 
         [McpServerTool(Name = "TiaInit", Title = "Tia init", Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true),

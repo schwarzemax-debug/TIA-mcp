@@ -94,6 +94,39 @@ namespace TiaMcpServer
                 .ToList();
         }
 
+        /// <summary>
+        /// The part of the server instructions about the preset arguments. With '--export-root' the
+        /// export folder is not fixed but chosen once per session through TiaConnect.
+        /// </summary>
+        public static string FixedArgumentsInstructions()
+        {
+            var root = ToolDefaults.ExportRoot;
+            var folderArguments = new[] { ToolDefaults.ExportPath, ToolDefaults.ImportPath };
+            var fixedNames = ToolDefaults.Forced
+                .Where(k => root == null || !folderArguments.Contains(k))
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToList();
+
+            var text = fixedNames.Count > 0
+                ? " The server configuration fixes " + string.Join(", ", fixedNames) +
+                  ": they are not arguments of the tools, are never asked for and cannot be overridden" +
+                  (root == null ? ", so do not invent other folders" : string.Empty) + ". 'GetState' shows the values."
+                : string.Empty;
+
+            if (root != null)
+            {
+                var start = ToolDefaults.CurrentExportPath;
+
+                text += $" The export and import folder is chosen once per session, below '{root}': pass it as '{ToolDefaults.ExportFolder}' " +
+                        "to 'TiaConnect' (relative to that folder or absolute) - the folder the user or the task names; if none is named, ask the user. " +
+                        "It then applies to every tool: 'exportPath' and 'importPath' are not tool arguments. Call 'TiaConnect' with another " +
+                        $"'{ToolDefaults.ExportFolder}' to switch." +
+                        (start != null ? $" Until one is chosen '{start}' is used." : string.Empty);
+            }
+
+            return text;
+        }
+
         public static async Task RunStdioHost(CliOptions? options)
         {
             var builder = Host.CreateEmptyApplicationBuilder(settings: null);
@@ -152,10 +185,7 @@ namespace TiaMcpServer
                             "'portalId' to 'Connect' and to every other tool. When a response has a 'Report' field " +
                             "(pull, push, hardware and compile tools), show it to the user verbatim as markdown tables, " +
                             "in full, before any comment: never shorten it, merge rows or leave rows out." +
-                            (ToolDefaults.Forced.Count > 0
-                                ? " The server configuration fixes " + string.Join(", ", ToolDefaults.Forced.OrderBy(k => k, StringComparer.Ordinal)) +
-                                  ": they are not arguments of the tools, are never asked for and cannot be overridden, so do not invent other folders. 'GetState' shows the values."
-                                : string.Empty) +
+                            FixedArgumentsInstructions() +
                             " Always work on the project that is open in TIA Portal at the time of the call: to connect, call 'TiaConnect' " +
                             "WITHOUT 'projectpath'. It attaches to TIA Portal and uses the open project as it is, so do not call 'OpenProject' " +
                             "and do not pass a project path from memory, a guide or the configuration unless the user explicitly asks for another project." +

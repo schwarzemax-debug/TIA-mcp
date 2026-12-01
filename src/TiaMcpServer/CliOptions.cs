@@ -13,6 +13,7 @@ namespace TiaMcpServer
         public string? ProjectPath { get; set; } // preset for the 'path' tool argument (project file)
         public string? SoftwarePath { get; set; } // preset for the 'softwarePath' tool argument
         public string? ExportPath { get; set; } // preset for the 'exportPath' tool argument
+        public string? ExportRoot { get; set; } // the agent chooses the export folder per session (TiaConnect 'exportFolder'), only below this folder
         public bool KeepStructure { get; set; } // preset for the 'keepStructure' tool argument (only when true)
         public bool UsedDeprecatedPreservePath { get; set; } // '--preserve-path', the old name of '--keep-structure', was given
         public bool WithDependencies { get; set; } // preset for the 'withDependencies' tool argument (only when true)
@@ -84,6 +85,14 @@ namespace TiaMcpServer
                         }
                         break;
 
+                    case "-export-root":
+                    case "--export-root":
+                        if (i + 1 < args.Length && !string.IsNullOrWhiteSpace(args[i + 1]))
+                        {
+                            options.ExportRoot = args[++i];
+                        }
+                        break;
+
                     case "-keep-structure":
                     case "--keep-structure":
                         options.KeepStructure |= ReadFlag(args, ref i);
@@ -136,6 +145,7 @@ namespace TiaMcpServer
                 new("--project-path", ProjectPath ?? notSet),
                 new("--software-path", SoftwarePath ?? notSet),
                 new("--export-path", ExportPath ?? notSet),
+                new("--export-root", ExportRoot ?? notSet),
                 new("--keep-structure", KeepStructure ? "true" : "false"),
                 new("--with-dependencies", WithDependencies ? "true" : "false"),
                 new("--logging", Logging?.ToString() ?? notSet),

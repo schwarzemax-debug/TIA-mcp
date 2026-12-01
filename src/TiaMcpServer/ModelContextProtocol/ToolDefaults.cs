@@ -1,7 +1,9 @@
 ﻿using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using ModelContextProtocol;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -24,6 +26,15 @@ namespace TiaMcpServer.ModelContextProtocol
     ///
     /// Same shape as PortalSelection: one filter rather than a default on every tool method.
     /// Tools invoked directly (the MSTest suite) bypass it.
+    ///
+    /// Export folder per session ('--export-root'): a client that starts one server per agent
+    /// session (PAGER) cannot put the folder of that session on the command line. With
+    /// '--export-root' the agent chooses it once, as 'exportFolder' of TiaConnect (SetExportFolder),
+    /// and only below that root. 'exportPath' and 'importPath' are then binding and hidden exactly
+    /// like the '--export-path' preset; until a folder is chosen a call that needs them fails with
+    /// a message that says how to choose one. '--export-path' next to '--export-root' is the
+    /// folder used until the agent chooses another. Without '--export-root' TiaConnect does not
+    /// offer 'exportFolder' and nothing changes.
     /// </summary>
     public static class ToolDefaults
     {
@@ -33,6 +44,21 @@ namespace TiaMcpServer.ModelContextProtocol
         public const string ImportPath = "importPath";
         public const string KeepStructure = "keepStructure";
         public const string WithDependencies = "withDependencies";
+
+        /// <summary>The TiaConnect argument that chooses the export folder of the session (only with '--export-root').</summary>
+        public const string ExportFolder = "exportFolder";
+
+        private static readonly object _gate = new object();
+
+        /// <summary>
+        /// The folder below which the agent may choose the export folder ('--export-root'), as a full
+        /// path; null when the export folder is fixed by the configuration or passed per call.
+        /// </summary>
+        public static string? ExportRoot { get; private set; }
+
+        /// <summary>The current export folder: the '--export-path' preset or the folder the agent chose; null when none is set.</summary>
+        public static string? CurrentExportPath =>
+            Presets.TryGetValue(ExportPath, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
         private static readonly IReadOnlyDictionary<string, JsonElement> _none =
             new Dictionary<string, JsonElement>(StringComparer.Ordinal);
@@ -89,22 +115,118 @@ namespace TiaMcpServer.ModelContextProtocol
                 presets[ImportPath] = presets[ExportPath];
             }
 
+            ExportRoot = string.IsNullOrWhiteSpace(options.ExportRoot)
+                ? null
+                : TrimSeparators(Path.GetFullPath(options.ExportRoot));
+
             Presets = presets;
 
             // Every preset is binding: what the configuration sets cannot be changed in the chat.
-            Forced = presets.Count == 0
-                ? _noneForced
-                : new HashSet<string>(presets.Keys, StringComparer.Ordinal);
+            // With '--export-root' the two folder arguments are binding before the agent has chosen
+            // the folder, so they are never tool arguments and the schema stays the same all session.
+            var forced = new HashSet<string>(presets.Keys, StringComparer.Ordinal);
+
+            if (ExportRoot != null)
+            {
+                forced.Add(ExportPath);
+                forced.Add(ImportPath);
+            }
+
+            Forced = forced.Count == 0 ? _noneForced : forced;
+        }
+
+        /// <summary>
+        /// Makes <paramref name="folder"/> the export and import folder of this session (TiaConnect
+        /// 'exportFolder'). A relative folder is taken below '--export-root', an absolute one must lie
+        /// below it. Returns the full path. Only checks and records the path; the caller creates the
+        /// folder. Throws McpException without '--export-root' or for a folder outside the root.
+        /// </summary>
+        public static string SetExportFolder(string folder)
+        {
+            var root = ExportRoot ?? throw new McpException(
+                $"'{ExportFolder}' is not available: the server was not started with '--export-root', so the export folder is fixed by its configuration (see 'GetState').");
+
+            var full = ResolveBelowRoot(root, folder);
+            var value = JsonSerializer.SerializeToElement(full);
+
+            lock (_gate)
+            {
+                var presets = Presets.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+
+                presets[ExportPath] = value;
+                presets[ImportPath] = value;
+
+                Presets = presets;
+            }
+
+            return full;
+        }
+
+        /// <summary>
+        /// The full path of <paramref name="folder"/> (relative to <paramref name="root"/> or absolute),
+        /// or an McpException when it is blank or does not lie in or below the root. '..' is resolved
+        /// before the check, so it cannot leave the root.
+        /// </summary>
+        public static string ResolveBelowRoot(string root, string folder)
+        {
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                throw new McpException($"'{ExportFolder}' is empty: pass a folder below '{root}' (relative to it or absolute).");
+            }
+
+            var rootFull = TrimSeparators(Path.GetFullPath(root));
+            string full;
+
+            try
+            {
+                full = TrimSeparators(Path.GetFullPath(Path.IsPathRooted(folder) ? folder : Path.Combine(rootFull, folder)));
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                throw new McpException($"'{ExportFolder}' '{folder}' is not a valid folder path: {ex.Message}", ex);
+            }
+
+            var prefix = rootFull.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                ? rootFull
+                : rootFull + Path.DirectorySeparatorChar;
+            var inside = string.Equals(full, rootFull, StringComparison.OrdinalIgnoreCase)
+                || full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+
+            if (!inside)
+            {
+                throw new McpException(
+                    $"'{ExportFolder}' '{folder}' lies outside '{rootFull}', the only place the server configuration ('--export-root') allows. Pass a folder below it, relative or absolute.");
+            }
+
+            return full;
+        }
+
+        /// <summary>The message of a call that needs the export folder before the agent has chosen one.</summary>
+        public static string MissingExportFolderMessage =>
+            $"No export folder is set for this session yet. Call 'TiaConnect' with '{ExportFolder}': the folder the user or the task names, " +
+            $"below '{ExportRoot}' (relative to it or absolute). If none is named, ask the user. Then call this tool again.";
+
+        private static string TrimSeparators(string path)
+        {
+            // Keep the separator of a drive root ("C:\"), which is part of the path
+            var trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            return trimmed.EndsWith(":", StringComparison.Ordinal) ? trimmed + Path.DirectorySeparatorChar : trimmed;
         }
 
         public static McpServerTool Apply(MethodInfo method, McpServerTool tool)
         {
             var names = method.GetParameters()
                 .Select(p => p.Name!)
-                .Where(Presets.ContainsKey)
+                .Where(Forced.Contains)
                 .ToArray();
 
-            if (names.Length == 0)
+            // 'exportFolder' (TiaConnect) only exists with '--export-root'
+            var hidden = ExportRoot == null && method.GetParameters().Any(p => p.Name == ExportFolder)
+                ? names.Append(ExportFolder).ToArray()
+                : names;
+
+            if (hidden.Length == 0)
             {
                 return tool;
             }
@@ -118,7 +240,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
             if (schema["required"] is JsonArray required)
             {
-                foreach (var item in required.Where(n => n != null && names.Contains(n.GetValue<string>())).ToList())
+                foreach (var item in required.Where(n => n != null && hidden.Contains(n.GetValue<string>())).ToList())
                 {
                     required.Remove(item);
                 }
@@ -132,7 +254,7 @@ namespace TiaMcpServer.ModelContextProtocol
             if (schema["properties"] is JsonObject properties)
             {
                 // Every preset is binding, so the argument is not offered at all
-                foreach (var name in names)
+                foreach (var name in hidden)
                 {
                     properties.Remove(name);
                 }
@@ -141,6 +263,11 @@ namespace TiaMcpServer.ModelContextProtocol
             using (var document = JsonDocument.Parse(schema.ToJsonString()))
             {
                 tool.ProtocolTool.InputSchema = document.RootElement.Clone();
+            }
+
+            if (names.Length == 0)
+            {
+                return tool;
             }
 
             lock (_presetArguments)
@@ -168,8 +295,16 @@ namespace TiaMcpServer.ModelContextProtocol
                 if (names != null)
                 {
                     var arguments = context.Params!.Arguments ?? new Dictionary<string, JsonElement>();
+                    var presets = Presets;
 
-                    FillMissing(arguments, names, Presets, Forced);
+                    // '--export-root' before the agent chose the folder: say how to choose it
+                    // instead of running the tool without one.
+                    if (names.Any(n => Forced.Contains(n) && !presets.ContainsKey(n)))
+                    {
+                        throw new McpException(MissingExportFolderMessage);
+                    }
+
+                    FillMissing(arguments, names, presets, Forced);
                     context.Params.Arguments = arguments;
                 }
 

@@ -27,5 +27,12 @@ namespace TiaMcpServer.ModelContextProtocol
         /// Null when no preset is configured.
         /// </summary>
         public string[]? ForcedPresets { get; set; }
+
+        /// <summary>
+        /// '--export-root': the agent chooses the export folder of the session below this folder
+        /// ('exportFolder' of TiaConnect); 'Presets' shows the folder once it is chosen. Null when
+        /// the export folder is fixed by the configuration or passed per call.
+        /// </summary>
+        public string? ExportRoot { get; set; }
     }
 }

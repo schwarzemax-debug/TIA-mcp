@@ -151,7 +151,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
         #region state
 
-        [McpServerTool(Name = "GetState", Title = "Get server state", ReadOnly = true, OpenWorld = false, UseStructuredContent = true), Description("Show the portalId this server is attached to, whether it is connected, the open project and session, and whether write mode (--allow-write) is enabled")]
+        [McpServerTool(Name = "GetState", Title = "Get server state", ReadOnly = true, OpenWorld = false, UseStructuredContent = true), Description("Show the portalId this server is attached to, whether it is connected, the open project and session, whether write mode (--allow-write) is enabled, the presets (including the export folder) and, with '--export-root', the folder below which the export folder may be chosen")]
         public static ResponseState GetState()
         {
             try
@@ -175,6 +175,7 @@ namespace TiaMcpServer.ModelContextProtocol
                         ForcedPresets = ToolDefaults.Forced.Count == 0
                             ? null
                             : ToolDefaults.Forced.OrderBy(n => n, StringComparer.Ordinal).ToArray(),
+                        ExportRoot = ToolDefaults.ExportRoot,
                         Meta = new JsonObject
                         {
                             ["timestamp"] = DateTime.Now,

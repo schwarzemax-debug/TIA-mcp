@@ -224,6 +224,20 @@ Siehe [samples/vscode/mcp.json](samples/vscode/mcp.json) (`.vscode/mcp.json` im 
 
 </details>
 
+<details>
+<summary><b>PAGER (ACP-Client)</b></summary>
+
+*Einstellungen → KI-Agent → MCP-Server → „＋ MCP-Server“*:
+
+| Name | Befehl | Argumente |
+| --- | --- | --- |
+| `vscode-tiaportal-mcp` | `C:\Users\<NAME>\TiaMcp\server\TiaMcpServer.exe` | `--tia-major-version 20 --software-path PLC_1 --export-root C:\Users\<NAME>\TiaMcp --keep-structure --allow-write` |
+
+PAGER startet pro Sitzung einen eigenen Server. Den Ordner nennt PAGER dem Agenten im Prompt (z. B.
+„Exportordner: Projekte\Anlage1“); der Agent übergibt ihn mit `TiaConnect` als `exportFolder`.
+
+</details>
+
 ### 6. Agent-Anleitung hinterlegen (optional, empfohlen)
 
 Damit der Assistent die Eigenheiten kennt (Ablauf, FUP-Rezept, „nie selbst speichern“), in der globalen
@@ -277,6 +291,7 @@ Exportiere alle Bausteine in den Export-Ordner.
 | `--tia-major-version <n>` | TIA-Hauptversion, hier **`20`** (Standard wäre 21) |
 | `--software-path <pfad>` | feste PLC für alle Tools, z. B. `PLC_1` (bei mehreren PLCs weglassen) |
 | `--export-path <ordner>` | Basisordner für Export und Import (enthält `tia.json`) |
+| `--export-root <ordner>` | statt eines festen Ordners: der Agent wählt den Export-/Importordner pro Sitzung (`TiaConnect` mit `exportFolder`), nur unterhalb dieses Ordners |
 | `--keep-structure` | Gruppenstruktur des Projekts im Export-Ordner nachbilden |
 | `--allow-write` | verändernde Tools freischalten (ohne: nur lesen) |
 | `--confirm-writes` | vor jedem Import und vor dem ersten `WriteBlockSource` einen Bestätigungsdialog zeigen (Standard: aus) |
@@ -288,6 +303,12 @@ Exportiere alle Bausteine in den Export-Ordner.
 
 Gesetzte Presets (`--software-path`, `--export-path`, …) sind **bindend**: Das Modell kann sie nicht überschreiben
 und schreibt so nie in fremde Ordner. `GetState` zeigt die aktiven Werte.
+
+**Ordner pro Sitzung (`--export-root`):** Für Clients, die pro Agent-Sitzung einen eigenen Server starten und dem
+Agenten den Ablageort mitteilen (z. B. PAGER). Der Agent ruft `TiaConnect` mit `exportFolder` auf (relativ zum Root
+oder absolut, nie außerhalb). Danach gilt der Ordner für alle Export- und Import-Tools so bindend wie
+`--export-path`; ein neuer Ordner wird mit `tia.json` und `git init` vorbereitet. Ein weiterer `TiaConnect` mit
+anderem `exportFolder` wechselt den Ordner. Details: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 **`tia.json`** im Export-Ordner legt die Dateiformate fest (z. B. SCL als `.scl`, KOP/FUP als `.xml`); Vorlage in
 [samples/tia.json](samples/tia.json), anlegen auch per `tia init`.

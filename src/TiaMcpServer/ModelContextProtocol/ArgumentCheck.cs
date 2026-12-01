@@ -55,7 +55,8 @@ namespace TiaMcpServer.ModelContextProtocol
             // Preset arguments are removed from the schema (ToolDefaults) but still accepted.
             foreach (var parameter in method.GetParameters())
             {
-                if (parameter.Name != null && ToolDefaults.Presets.ContainsKey(parameter.Name))
+                // Forced covers the '--export-root' folder arguments, which have no value until TiaConnect sets one
+                if (parameter.Name != null && (ToolDefaults.Presets.ContainsKey(parameter.Name) || ToolDefaults.Forced.Contains(parameter.Name)))
                 {
                     arguments.Accepted.Add(parameter.Name);
                 }

@@ -96,7 +96,8 @@ namespace TiaMcpServer.ModelContextProtocol
             {
                 var result = await next(context, cancellationToken);
 
-                if (ToolDefaults.Presets.Count > 0)
+                // Forced alone: '--export-root' hides the folder arguments before they have a value
+                if (ToolDefaults.Presets.Count > 0 || ToolDefaults.Forced.Count > 0)
                 {
                     MarkPresetsOptional(result.Prompts, ToolDefaults.Presets, ToolDefaults.Forced);
                 }

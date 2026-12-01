@@ -1,4 +1,7 @@
+using ModelContextProtocol;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using TiaMcpServer.ModelContextProtocol;
@@ -632,6 +635,189 @@ namespace TiaMcpServer.Test
             CollectionAssert.AreEqual(new[] { "regexName" }, prompt.Arguments!.Select(a => a.Name).ToList());
             Assert.AreEqual("PLC_1", arguments["softwarePath"].GetString(), "the forced preset replaces the typed value");
             Assert.AreEqual(@"D:\Export", arguments["exportPath"].GetString());
+        }
+
+        [TestMethod]
+        public void Test_827_ParseArgs_ReadsTheExportRootAndTheDoctorListsIt()
+        {
+            // Act
+            var options = CliOptions.ParseArgs(new[] { "--export-root", @"D:\Tia Exports" });
+            var described = options.Describe().ToDictionary(p => p.Key, p => p.Value);
+            var notSet = new CliOptions().Describe().ToDictionary(p => p.Key, p => p.Value);
+
+            // Assert
+            Assert.AreEqual(@"D:\Tia Exports", options.ExportRoot);
+            Assert.AreEqual(@"D:\Tia Exports", described["--export-root"]);
+            Assert.AreEqual("(not set)", notSet["--export-root"]);
+        }
+
+        [TestMethod]
+        public void Test_828_ExportRoot_HidesTheFolderArgumentsAndTiaConnectOffersExportFolder()
+        {
+            // Arrange
+            ToolDefaults.Configure(new CliOptions { ExportRoot = @"D:\Exports", SoftwarePath = "PLC_1" });
+
+            // Act
+            var tools = Program.BuildTools(allowWrite: true).ToList();
+
+            // Assert
+            Assert.IsFalse(ToolDefaults.Presets.ContainsKey(ToolDefaults.ExportPath), "no folder before the agent chooses one");
+            Assert.IsNull(ToolDefaults.CurrentExportPath);
+            CollectionAssert.IsSubsetOf(new[] { ToolDefaults.ExportPath, ToolDefaults.ImportPath }, ToolDefaults.Forced.ToList());
+
+            foreach (var name in new[] { ExportTool, "TiaPull", "TiaPush", "OverwritePlcProgram", "ImportHardware" })
+            {
+                var tool = tools.Single(t => t.ProtocolTool.Name == name);
+
+                CollectionAssert.DoesNotContain(PropertiesOf(tool), ToolDefaults.ExportPath, name);
+                CollectionAssert.DoesNotContain(PropertiesOf(tool), ToolDefaults.ImportPath, name);
+                CollectionAssert.DoesNotContain(RequiredOf(tool), ToolDefaults.ExportPath, name);
+            }
+
+            Assert.IsTrue(ArgumentCheck.Registered(ExportTool)!.Accepted.Contains(ToolDefaults.ExportPath),
+                "a call that still sends it reaches the preset filter, which says how to choose the folder");
+            CollectionAssert.Contains(PropertiesOf(tools.Single(t => t.ProtocolTool.Name == "TiaConnect")), ToolDefaults.ExportFolder);
+        }
+
+        [TestMethod]
+        public void Test_829_WithoutExportRoot_TiaConnectDoesNotOfferExportFolder()
+        {
+            // Arrange
+            ToolDefaults.Configure(new CliOptions { ExportPath = @"D:\Export" });
+
+            // Act
+            var tiaConnect = Program.BuildTools(allowWrite: false).Single(t => t.ProtocolTool.Name == "TiaConnect");
+
+            // Assert
+            CollectionAssert.DoesNotContain(PropertiesOf(tiaConnect), ToolDefaults.ExportFolder);
+            Assert.IsFalse(ArgumentCheck.Registered("TiaConnect")!.Accepted.Contains(ToolDefaults.ExportFolder), "a call that sends it is rejected as unknown");
+            Assert.ThrowsExactly<McpException>(() => ExportFolder.Choose("Anlage1"));
+            Assert.AreEqual(@"D:\Export", ToolDefaults.CurrentExportPath, "the configured folder stays");
+        }
+
+        [TestMethod]
+        public void Test_830_ResolveBelowRoot_AcceptsOnlyFoldersInsideTheRoot()
+        {
+            // Arrange
+            const string root = @"D:\Exports";
+
+            // Act / Assert
+            Assert.AreEqual(@"D:\Exports\Anlage1", ToolDefaults.ResolveBelowRoot(root, "Anlage1"));
+            Assert.AreEqual(@"D:\Exports\Anlage1\PLC", ToolDefaults.ResolveBelowRoot(root + @"\", @"Anlage1/PLC\"));
+            Assert.AreEqual(@"D:\Exports\Anlage2", ToolDefaults.ResolveBelowRoot(root, @"d:\exports\Anlage2"), ignoreCase: true);
+            Assert.AreEqual(root, ToolDefaults.ResolveBelowRoot(root, "."), "the root itself is allowed");
+            Assert.AreEqual(@"D:\Anlage", ToolDefaults.ResolveBelowRoot(@"D:\", "Anlage"), "a drive as root");
+
+            foreach (var outside in new[] { @"..\Elsewhere", @"Anlage1\..\..\Elsewhere", @"D:\Exports2", @"C:\Windows", string.Empty, "   " })
+            {
+                var folder = outside;
+
+                Assert.ThrowsExactly<McpException>(() => { ToolDefaults.ResolveBelowRoot(root, folder); }, "'" + folder + "'");
+            }
+        }
+
+        [TestMethod]
+        public void Test_831_SetExportFolder_MakesItTheBindingExportAndImportPath()
+        {
+            // Arrange
+            ToolDefaults.Configure(new CliOptions { ExportRoot = @"D:\Exports", ExportPath = @"D:\Exports\Start", SoftwarePath = "PLC_1" });
+            var before = ToolDefaults.CurrentExportPath;
+            var arguments = new Dictionary<string, JsonElement>
+            {
+                [ToolDefaults.ExportPath] = JsonSerializer.SerializeToElement(@"C:\Elsewhere")
+            };
+
+            // Act
+            var full = ToolDefaults.SetExportFolder("Anlage1");
+            ToolDefaults.FillMissing(arguments, new[] { ToolDefaults.ExportPath }, ToolDefaults.Presets, ToolDefaults.Forced);
+
+            // Assert
+            Assert.AreEqual(@"D:\Exports\Start", before, "'--export-path' is the folder until the agent chooses one");
+            Assert.AreEqual(@"D:\Exports\Anlage1", full);
+            Assert.AreEqual(full, ToolDefaults.Presets[ToolDefaults.ExportPath].GetString());
+            Assert.AreEqual(full, ToolDefaults.Presets[ToolDefaults.ImportPath].GetString(), "a push reads what a pull wrote");
+            Assert.AreEqual("PLC_1", ToolDefaults.Presets[ToolDefaults.SoftwarePath].GetString(), "the other presets stay");
+            Assert.AreEqual(full, arguments[ToolDefaults.ExportPath].GetString(), "a call cannot pick another folder");
+        }
+
+        [TestMethod]
+        public void Test_832_ExportFolderChoose_PreparesANewFolderAndLeavesAnExistingOneAlone()
+        {
+            // Arrange
+            var root = Path.Combine(Path.GetTempPath(), "TiaMcpExportRoot_" + Guid.NewGuid().ToString("N"));
+            var folder = Path.Combine(root, "Anlage1");
+
+            try
+            {
+                ToolDefaults.Configure(new CliOptions { ExportRoot = root });
+
+                // Act
+                var first = ExportFolder.Choose("Anlage1");
+                var second = ExportFolder.Choose(folder);
+
+                // Assert
+                Assert.AreEqual(folder, ToolDefaults.CurrentExportPath);
+                Assert.IsTrue(File.Exists(Path.Combine(folder, "tia.json")), string.Join(" | ", first));
+                Assert.IsTrue(Directory.Exists(Path.Combine(folder, ".git")) || first.Any(n => n.StartsWith("No git repository", StringComparison.Ordinal)),
+                    string.Join(" | ", first));
+                Assert.IsTrue(first.Count >= 2, string.Join(" | ", first));
+                Assert.AreEqual(0, second.Count, "nothing to do the second time: " + string.Join(" | ", second));
+            }
+            finally
+            {
+                ToolDefaults.Configure(new CliOptions());
+                DeleteDirectory(root);
+            }
+        }
+
+        [TestMethod]
+        public void Test_833_Instructions_WithExportRoot_SayHowToChooseTheFolderInsteadOfFixingIt()
+        {
+            // Act
+            ToolDefaults.Configure(new CliOptions { ExportRoot = @"D:\Exports", SoftwarePath = "PLC_1" });
+            var withRoot = Program.FixedArgumentsInstructions();
+            ToolDefaults.Configure(new CliOptions { ExportPath = @"D:\Export", SoftwarePath = "PLC_1" });
+            var fixedFolder = Program.FixedArgumentsInstructions();
+            ToolDefaults.Configure(new CliOptions());
+            var none = Program.FixedArgumentsInstructions();
+
+            // Assert
+            StringAssert.Contains(withRoot, "fixes softwarePath:");
+            StringAssert.Contains(withRoot, "'exportFolder' to 'TiaConnect'");
+            Assert.IsFalse(withRoot.Contains("fixes exportPath"), withRoot);
+            StringAssert.Contains(fixedFolder, "fixes exportPath, importPath, softwarePath");
+            Assert.IsFalse(fixedFolder.Contains("exportFolder"), fixedFolder);
+            Assert.AreEqual(string.Empty, none);
+        }
+
+        [TestMethod]
+        public void Test_834_ImportWatchTable_KeepsItsFileArgumentWithAnExportPathPreset()
+        {
+            // Arrange: its file argument used to be called 'importPath' and was replaced by the export folder
+            ToolDefaults.Configure(new CliOptions { ExportPath = @"D:\Export", SoftwarePath = "PLC_1" });
+
+            // Act
+            var tool = Program.BuildTools(allowWrite: true).Single(t => t.ProtocolTool.Name == "ImportWatchTable");
+
+            // Assert
+            CollectionAssert.Contains(PropertiesOf(tool), "xmlFile");
+            CollectionAssert.Contains(RequiredOf(tool), "xmlFile");
+        }
+
+        private static void DeleteDirectory(string directory)
+        {
+            if (!Directory.Exists(directory))
+            {
+                return;
+            }
+
+            // git writes its object files read-only
+            foreach (var file in Directory.GetFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+
+            Directory.Delete(directory, recursive: true);
         }
 
         private static List<string> PropertiesOf(global::ModelContextProtocol.Server.McpServerTool tool)

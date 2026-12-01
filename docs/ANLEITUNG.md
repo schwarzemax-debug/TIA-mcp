@@ -1,6 +1,6 @@
 # TIA Portal V20 MCP-Server – Anleitung für Agenten
 
-Stand: 2026-11-26 (v0.4.2), getestet gegen TIA Portal V20, Projekte `Projekt1`/`Projekt2` (S7-1500, `PLC_1`).
+Stand: 2026-12-01 (v0.4.3), getestet gegen TIA Portal V20, Projekte `Projekt1`/`Projekt2` (S7-1500, `PLC_1`).
 Änderungen dieses Stands: siehe `CHANGELOG.md`.
 
 ## 1. Was das ist
@@ -37,6 +37,17 @@ Die NuGet-Pakete `Siemens.Collaboration.Net.*` werden **nicht mehr** verwendet (
 5. `Disconnect` am Ende (schließt das Projekt nicht).
 
 Der Server ist zustandsbehaftet: `Connect` und die Folgeaufrufe müssen in **derselben Server-Sitzung** laufen.
+
+### Exportordner pro Sitzung (`--export-root`, ab v0.4.3, z. B. PAGER)
+
+Läuft der Server mit `--export-root <Ordner>` statt `--export-path`, ist der Export-/Importordner **nicht fest**:
+- `TiaConnect` mit **`exportFolder`** aufrufen: den Ordner, den der Nutzer bzw. der Auftrag nennt (relativ zum Root
+  oder absolut, nur unterhalb des Roots). Nennt niemand einen, **den Nutzer fragen**, nicht raten.
+- Danach gilt er für alle Export-/Import-Tools; `exportPath`/`importPath` sind keine Tool-Argumente. Ein neuer Ordner
+  wird angelegt, mit `tia.json` und `git init` (Hinweise in `ExportFolderNotes`).
+- Ohne gewählten Ordner antworten die Export-/Import-Tools mit „No export folder is set for this session yet …“.
+- Wechseln: erneut `TiaConnect` mit anderem `exportFolder`. `GetState` zeigt `ExportRoot` und den aktuellen Ordner.
+- Mit `--export-path` (z. B. Claude Code) ändert sich nichts: dort bietet `TiaConnect` kein `exportFolder`.
 
 ## 3. Lesen (getestet)
 
