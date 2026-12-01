@@ -22,9 +22,10 @@ dieser Sitzung liegen. Mit `--export-path` steht der Ordner aber fest in der Kon
   `--export-path`-Preset durch den Ordner ersetzt; das Tool war mit Preset unbenutzbar. Es heißt jetzt **`xmlFile`**
   (Tool und Prompt).
 - Tests: Unit-Tests 297/297 (8 neu in `Test8ToolDefaults`). Über das MCP-Protokoll mit dem gebauten Server geprüft
-  (Schema, Fehlermeldung ohne Ordner, Abweisen von `..\escape`). Gegen TIA V20 (`Projekt1`): `TiaConnect` mit`r
-  `exportFolder` -> `TiaPull` (5 Bausteine) -> Änderung -> `TiaPushPreview` (1 Datei), Ordnerwechsel, Abweisen von`r
+  (Schema, Fehlermeldung ohne Ordner, Abweisen von `..\escape`). Gegen TIA V20 (`Projekt1`): `TiaConnect` mit
+  `exportFolder` -> `TiaPull` (5 Bausteine) -> Änderung -> `TiaPushPreview` (1 Datei), Ordnerwechsel, Abweisen von
   `C:\Windows` und des alten `importPath` bei `ImportWatchTable`.
+
 ## 2026-11-26 – v0.4.2 (verständliche Fehler bei falschen Argumenten)
 
 Das MCP-SDK gibt den Text einer Exception nur weiter, wenn sie eine `McpException` ist. Alles andere wird zu
